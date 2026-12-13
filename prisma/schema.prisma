@@ -76,17 +76,18 @@ model supplier {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model supply_order {
-  supply_order_id Int      @id @default(autoincrement())
+  supply_order_id Int           @id @default(autoincrement())
   supplier_id     Int
   location_id     Int
   user_id         Int
   product_id      Int
-  quantity        Int      @default(0)
-  date            DateTime @default(now()) @db.Timestamp(6)
-  location        location @relation(fields: [location_id], references: [location_id], onDelete: NoAction, onUpdate: NoAction)
-  product         product  @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
-  supplier        supplier @relation(fields: [supplier_id], references: [supplier_id], onDelete: NoAction, onUpdate: NoAction)
-  users           users    @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  quantity        Int           @default(0)
+  date            DateTime      @default(now()) @db.Timestamp(6)
+  status          supply_status @default(pending)
+  location        location      @relation(fields: [location_id], references: [location_id], onDelete: NoAction, onUpdate: NoAction)
+  product         product       @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
+  supplier        supplier      @relation(fields: [supplier_id], references: [supplier_id], onDelete: NoAction, onUpdate: NoAction)
+  users           users         @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model users {
@@ -136,4 +137,10 @@ enum user_state {
   working
   not_working @map("not working")
   dismissed
+}
+
+enum supply_status {
+  pending
+  delivered
+  cancelled
 }

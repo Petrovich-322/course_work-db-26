@@ -1,0 +1,32 @@
+### Вставка
+POST http://localhost:3000/supply-order
+Content-Type: application/json
+
+{
+  "supplier_id": 1,
+  "location_id": 1,
+  "user_id": 1,
+  "product_id": 1,
+  "quantity": 15
+}
+
+### Помилка вставки
+POST http://localhost:3000/supply-order
+Content-Type: application/json
+
+{
+  "supplier_id": 1,
+  "location_id": 3,
+  "user_id": 1,
+  "product_id": 1,
+  "quantity": 10
+}
+
+### 3. Видалити
+DELETE http://localhost:3000/supply-order/6
+
+### 4.Змінити 
+PATCH  http://localhost:3000/supply-order/8/receive
+
+### 5. Отримання
+GET http://localhost:3000/supply-order?dsupply_order_id=8
