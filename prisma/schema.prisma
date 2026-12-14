@@ -14,16 +14,17 @@ model category {
 }
 
 model location {
-  location_id    Int             @id @default(autoincrement())
-  name           String          @db.VarChar(100)
-  type           location_type   @default(warehouse)
-  status         location_status @default(closed)
-  city_id        Int
-  street_address String          @db.VarChar(200)
-  city           city            @relation(fields: [city_id], references: [city_id], onDelete: NoAction, onUpdate: NoAction)
-  stock          stock[]
-  supply_order   supply_order[]
-  users          users[]
+  location_id     Int             @id @default(autoincrement())
+  name            String          @db.VarChar(100)
+  type            location_type   @default(warehouse)
+  status          location_status @default(closed)
+  city_id         Int
+  street_address  String          @db.VarChar(200)
+  city            city            @relation(fields: [city_id], references: [city_id], onDelete: NoAction, onUpdate: NoAction)
+  stock           stock[]
+  outgoing_orders supply_order[]  @relation("SourceLocation")
+  incoming_orders supply_order[]  @relation("DestinationLocation")
+  users           users[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -76,18 +77,20 @@ model supplier {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model supply_order {
-  supply_order_id Int           @id @default(autoincrement())
-  supplier_id     Int
-  location_id     Int
-  user_id         Int
-  product_id      Int
-  quantity        Int           @default(0)
-  date            DateTime      @default(now()) @db.Timestamp(6)
-  status          supply_status @default(pending)
-  location        location      @relation(fields: [location_id], references: [location_id], onDelete: NoAction, onUpdate: NoAction)
-  product         product       @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
-  supplier        supplier      @relation(fields: [supplier_id], references: [supplier_id], onDelete: NoAction, onUpdate: NoAction)
-  users           users         @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  supply_order_id    Int           @id @default(autoincrement())
+  supplier_id        Int?
+  source_location_id Int?
+  location_id        Int
+  user_id            Int
+  product_id         Int
+  quantity           Int           @default(0)
+  date               DateTime      @default(now()) @db.Timestamp(6)
+  status             supply_status @default(pending)
+  location           location      @relation("DestinationLocation", fields: [location_id], references: [location_id], onDelete: NoAction, onUpdate: NoAction)
+  source_location    location?     @relation("SourceLocation", fields: [source_location_id], references: [location_id], onDelete: NoAction, onUpdate: NoAction)
+  product            product       @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
+  supplier           supplier?     @relation(fields: [supplier_id], references: [supplier_id], onDelete: NoAction, onUpdate: NoAction)
+  users              users         @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model users {
@@ -141,6 +144,7 @@ enum user_state {
 
 enum supply_status {
   pending
+  delivering
   delivered
   cancelled
 }

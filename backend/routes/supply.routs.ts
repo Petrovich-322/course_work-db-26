@@ -4,7 +4,8 @@ import { Prisma, supply_status, } from '../../generated/prisma/client.js';
 import { AppError } from '../errors/error.js';
 
 interface CreateSupplyOrderBody {
-    supplier_id: number;
+    supplier_id: number | null;
+    source_location_id: number | null;
     location_id: number;
     user_id: number;
     product_id: number;
@@ -29,13 +30,13 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
 ///---------------------------------------POST----------------------------------------------------
    
+
     fastify.post<{ Body: CreateSupplyOrderBody }>('/supply-order', async (request, reply) => {
         const { 
-            supplier_id, location_id, user_id, product_id, quantity  
+            supplier_id, source_location_id, location_id, user_id, product_id, quantity  
         } = request.body;
 
         if (
-            !Number.isInteger(supplier_id) ||
             !Number.isInteger(location_id) ||
             !Number.isInteger(user_id) ||
             !Number.isInteger(product_id) ||
@@ -43,6 +44,28 @@ export async function supplyRoutes(fastify: FastifyInstance) {
             quantity <= 0
         ) {
             throw new AppError(400, 'Invalid input data', 'ValidationError');
+        }
+
+        const isSupplier = (supplier_id && Number.isInteger(supplier_id) && supplier_id >= 0);
+        const isSourceLocation = (
+            source_location_id && 
+            Number.isInteger(source_location_id) && 
+            source_location_id >= 0
+        );
+        
+        if(isSupplier && isSourceLocation)
+        {
+            throw new AppError(400, 'Both supplier and source was in the request', 'ValidationError');
+        }
+
+        if(!isSupplier && !isSourceLocation)
+        {
+            throw new AppError(400, 'In the request was no supplier and source', 'ValidationError');
+        }
+
+        if(isSourceLocation && source_location_id == location_id)
+        {
+            throw new AppError(400, 'Source location and destination location can`t be tha same place', 'ValidationError');
         }
 
         const createdOrder = await prisma.$transaction(async (tx) => {
@@ -57,46 +80,89 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
             if (user.state !== 'working') 
             {
-                throw new AppError(403, `User ${user_id} is not active`, 'ValidationError');
+                throw new AppError(409, `User ${user_id} is not active`, 'ValidationError');
             }
 
-            const rolse = ['admin', 'manager'];
+            const rolse = ['admin', 'store_manager', 'warehouse_worker'];
             
             if (!rolse.includes(user.role)) 
             {
                 throw new AppError(403, `User ${user_id} has no permission`, 'PermissionError');
             }
 
-            const location = await tx.location.findUnique(
+            const destinationLocation = await tx.location.findUnique(
                 { where: { location_id } 
             });
 
-            if (!location)
+            if (!destinationLocation)
             {
                 throw new AppError(404, `Location ${location_id} not found`, 'NotFoundError');
             }
 
-            if(location.status !== 'working')
+            if(destinationLocation.status !== 'working')
             {
                 throw new AppError(409, `Location ${location_id} is not active`, 'ValidationError');
             }
 
-            const productSupplier = await tx.product_supplier.findUnique({
-                where: { supplier_id_product_id: { supplier_id, product_id } }
-            });
-
-            if(!productSupplier)
+            if(isSupplier)
             {
-                throw new AppError(
-                    409, 
-                    `Product ${product_id} is not supplied by Supplier ${supplier_id}`, 
-                    'NotFoundError'
-                );        
-            }
+                const productSupplier = await tx.product_supplier.findUnique({
+                    where: { supplier_id_product_id: { supplier_id, product_id } }
+                });
 
+                if(!productSupplier)
+                {
+                    throw new AppError(
+                        409, 
+                        `Product ${product_id} is not supplied by Supplier ${supplier_id}`, 
+                        'NotFoundError'
+                    );        
+                }
+            }
+            
+            if(isSourceLocation)
+            {
+                const sourceLocation = await tx.location.findUnique({
+                    where: { location_id: source_location_id }
+                });
+
+                if(!sourceLocation)
+                {
+                    throw new AppError(
+                        404, 
+                        `Source location ${source_location_id} not found`, 
+                        'NotFoundError'
+                    );        
+                }
+
+                if(sourceLocation.status !== 'working')
+                {
+                    throw new AppError(
+                        409, 
+                        `Source location ${source_location_id} not working`, 
+                        'BusinessConflictError'
+                    );
+                }
+
+                const sourceLocationStock = await tx.stock.findUnique({
+                    where: { 
+                        location_id_product_id: { location_id: source_location_id, product_id }
+                    }
+                });
+
+                if(!sourceLocationStock || sourceLocationStock.quantity < quantity)
+                {
+                    throw new AppError(
+                        409, 
+                        `Source location ${source_location_id} has no enough stock`, 
+                        'BusinessConflictError'
+                    );
+                }
+            }
             const order = await tx.supply_order.create({
                 data: {
-                    supplier_id,
+                    supplier_id: isSupplier ? supplier_id : null,
+                    source_location_id: isSourceLocation ? source_location_id : null,
                     location_id,
                     user_id,
                     product_id,
@@ -185,94 +251,7 @@ export async function supplyRoutes(fastify: FastifyInstance) {
     });
 
 
-///---------------------------------------Delete----------------------------------------------------
-   
-
-
-    fastify.delete<{ Params: SupplyOrderParams }>('/supply-order/:id', async (request, reply) => {
-        const supplyOrderId = Number(request.params.id);
-
-        if(!supplyOrderId || supplyOrderId <= 0)
-        {
-            throw new AppError(400, 'invalid supply order id', 'ValidationError');
-        }
-
-        const deletedOrder = await prisma.$transaction(async (tx) => {
-            const lockedOrders = await tx.$queryRaw<
-            Array<{
-                supply_order_id: number;
-                location_id: number;
-                product_id: number;
-                quantity: number;
-                status: supply_status;
-            }>>
-            `
-                SELECT supply_order_id, location_id, product_id, quantity, status
-                FROM supply_order
-                WHERE supply_order_id = ${supplyOrderId}
-                FOR UPDATE
-            `;
-
-            const order = lockedOrders[0];
-
-            if (!order) {
-                throw new AppError(404, `Order ${supplyOrderId} not founded`, 'NotFoundError');
-            }
-
-            if (order.status === 'delivered') {
-                const lockedStock = await tx.$queryRaw<Array<{ quantity: number }>>
-                `
-                    SELECT quantity
-                    FROM stock
-                    WHERE location_id = ${order.location_id}
-                    AND product_id = ${order.product_id}
-                    FOR UPDATE
-                `;
-
-                const currentStock = lockedStock[0];
-
-                if (!currentStock)
-                {
-                    throw new AppError(
-                        404, 
-                        `Stock ${order.location_id}_${order.product_id} not founded`, 
-                        'NotFoundError'
-                    );
-                } 
-
-                if (currentStock.quantity < order.quantity) 
-                {
-                    throw new AppError(
-                        409, 
-                        `Delete impossible, quantity is not enough (${currentStock.quantity} < ${order.quantity})`, 
-                        'BusinessConflictError'
-                    );
-                }
-
-                await tx.stock.update({
-                    where: {
-                        location_id_product_id: { location_id: order.location_id, product_id: order.product_id },
-                    },
-                    data: {
-                        quantity: { decrement: order.quantity },
-                    },
-                });
-            }
-
-            return tx.supply_order.delete({
-                where: { supply_order_id: supplyOrderId },
-            });
-        });
-        
-        return reply.status(200).send({
-            message: 'Supply Order deleted',
-            deletedOrder
-        });
-    });
-
-    
-
-///---------------------------------------Update----------------------------------------------------
+///---------------------------------------PATCH RECEIVE----------------------------------------------------
    
 
 
@@ -285,39 +264,28 @@ export async function supplyRoutes(fastify: FastifyInstance) {
         }
 
         const deliveredOrder = await prisma.$transaction(async (tx) => {
-            const lockedRows = await tx.$queryRaw<
-            Array<{
-                supply_order_id: number;
-                location_id: number;
-                product_id: number;
-                quantity: number;
-                status: supply_status;
-            }>>
-            `
-                SELECT supply_order_id, location_id, product_id, quantity, status
-                FROM supply_order
-                WHERE supply_order_id = ${supplyOrderId}
-                FOR UPDATE
-            `;
+            const updatedOrder = await tx.supply_order.updateMany({
+                where: { supply_order_id: supplyOrderId, status: 'delivering' },
+                data: { status: 'delivered' }
+            });
 
-            const order = lockedRows[0];
+            const order = await tx.supply_order.findUnique({
+                where: { supply_order_id: supplyOrderId }
+            });
 
-            if (!order) {
+            if (!order) 
+            {
                 throw new AppError(404, `Order ${supplyOrderId} not founded`, 'NotFoundError');
             }
 
-            if (order.status !== 'pending') {
+            if (updatedOrder.count === 0)
+            {
                 throw new AppError(
                     409,
-                    `Supply order=${supplyOrderId} invalid status to accept: "${order.status}"`,
+                    `Can't receive order with status ${order.status}"`,
                     'BusinessConflictError'
                 );
             }
-
-            const updatedOrder = await tx.supply_order.update({
-                where: { supply_order_id: supplyOrderId },
-                data: { status: 'delivered' },
-            });
 
             await tx.stock.upsert({
                 where: {
@@ -344,4 +312,210 @@ export async function supplyRoutes(fastify: FastifyInstance) {
             deliveredOrder
         });
     });
+    
+    
+
+///---------------------------------------PATCH DISPATCH----------------------------------------------------
+   
+
+    fastify.patch<{ Params: SupplyOrderParams }>('/supply-order/:id/dispatch', async (request, reply) => {
+        const supplyOrderId = Number(request.params.id);
+
+        if(!supplyOrderId || supplyOrderId <= 0)
+        {
+            throw new AppError(400, 'invalid supply order id', 'ValidationError');
+        }
+
+        const dispatchedOrder = await prisma.$transaction(async (tx) => {
+            const updatedOrder = await tx.supply_order.updateMany({
+                where: { supply_order_id: supplyOrderId, status: 'pending' },
+                data: { status: 'delivering' }
+            });
+
+            const order = await tx.supply_order.findUnique({
+                where: { supply_order_id: supplyOrderId }
+            });
+
+
+            if (!order) 
+            {
+                throw new AppError(404, `Order ${supplyOrderId} not founded`, 'NotFoundError');
+            }
+
+            if (updatedOrder.count === 0) 
+            {
+                throw new AppError(
+                    409,
+                    `Can't dispatch order with status ${order.status}"`,
+                    'BusinessConflictError'
+                );
+            }
+
+            if(order.source_location_id !== null)
+            {
+                const updatedStock = await tx.stock.updateMany({
+                    where: { 
+                        location_id: order.source_location_id, 
+                        product_id: order.product_id,
+                        quantity: { gte: order.quantity } 
+                    },
+                    data: {
+                        quantity: { decrement: order.quantity }
+                    }
+                })
+
+                const stock = await tx.stock.findUnique({
+                    where: { 
+                        location_id_product_id: { location_id: order.source_location_id, product_id: order.product_id }}
+                });
+
+                if(!stock)
+                {
+                    throw new AppError(
+                        404, 
+                        `There is no stock of product ${order.product_id} on location ${order.location_id}`,
+                        'NotFoundError'
+                    );
+                }
+
+                if(updatedStock.count === 0)
+                {
+                    throw new AppError(
+                        409, 
+                        `Not enough stock of product ${order.product_id} on location ${order.location_id}`,
+                        'BusinessConflictError'
+                    )
+                }
+            }
+
+            return order;
+        });
+
+        return reply.status(200).send({
+            message: 'Supply order updated',
+            dispatchedOrder
+        });
+    });
+
+
+
+///---------------------------------------PATCH CANCEL----------------------------------------------------
+   
+
+
+    fastify.patch<{ Params: SupplyOrderParams }>('/supply-order/:id/cancel', async (request, reply) => {
+        const supplyOrderId = Number(request.params.id);
+
+        if(!supplyOrderId || supplyOrderId <= 0)
+        {
+            throw new AppError(400, 'invalid supply order id', 'ValidationError');
+        }
+
+        const canceledOrder = await prisma.$transaction(async (tx) => {
+            const order = await tx.supply_order.findUnique({
+                where: { supply_order_id: supplyOrderId }
+            });
+
+            if(!order)
+            {
+                throw new AppError(404, `Order ${supplyOrderId} not Found`, 'NotFoundError');
+            }
+
+            const statuses = ['delivering', 'pending'];
+            if(!statuses.includes(order.status))
+            {
+                throw new AppError(
+                    409, 
+                    `Can't cancel order ${supplyOrderId} with status ${order.status}`,
+                    'BusinessConflictError'
+                );
+            }
+
+            const updatedOrder = await tx.supply_order.updateMany({
+                where: {
+                    supply_order_id: supplyOrderId,
+                    status: order.status
+                },
+                data: {
+                    status: 'cancelled'
+                }
+            });
+
+            if(order.status === 'delivering' && order.source_location_id !== null)
+            {
+                await tx.stock.upsert({
+                    where: {
+                        location_id_product_id: { 
+                            location_id: order.source_location_id, 
+                            product_id: order.product_id 
+                        }
+                    },
+                    update: {
+                        quantity: { increment: order.quantity },
+                    },
+                    create: {
+                        location_id: order.source_location_id,
+                        product_id: order.product_id,
+                        quantity: order.quantity,
+                    },
+                });
+            }
+
+            return { ...order, status: 'cancelled' };
+        });
+
+        return reply.status(200).send({
+            message: 'Supply order updated',
+            canceledOrder
+        });
+    });
+
+
+
+    ///---------------------------------------DELETE----------------------------------------------------
+   
+
+
+    fastify.delete<{ Params: SupplyOrderParams }>('/supply-order/:id', async (request, reply) => {
+        const supplyOrderId = Number(request.params.id);
+
+        if(!supplyOrderId || supplyOrderId <= 0)
+        {
+            throw new AppError(400, 'invalid supply order id', 'ValidationError');
+        }
+
+        const deletedOrder = await prisma.$transaction(async (tx) => {
+            const existingOrder = await tx.supply_order.findUnique({
+                where: { supply_order_id: supplyOrderId }
+            })
+
+            if(!existingOrder)
+            {
+                throw new AppError(404, `Order ${supplyOrderId} not found`, 'NotFoundError');
+            }
+
+            const deleteResult = await tx.supply_order.deleteMany({
+                where: { 
+                    supply_order_id: supplyOrderId,
+                    status: { in: ['pending', 'cancelled'] }
+                },
+            });
+
+            if (deleteResult.count === 0)
+            {
+                throw new AppError(409, `Can't delete order with status: ${existingOrder.status}`, 'BusinessConflictError');
+            }
+
+            return existingOrder;
+        });
+        
+        return reply.status(200).send({
+            message: 'Supply Order deleted',
+            deletedOrder
+        });
+    });
+
+    
 };
+
+

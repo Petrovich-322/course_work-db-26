@@ -3,12 +3,28 @@ POST http://localhost:3000/supply-order
 Content-Type: application/json
 
 {
-  "supplier_id": 1,
-  "location_id": 1,
+  "supplier_id": null,
+  "source_location_id": 1,
+  "location_id": 2,
   "user_id": 1,
   "product_id": 1,
-  "quantity": 15
+  "quantity": 25
 }
+
+### Відправити
+PATCH  http://localhost:3000/supply-order/18/dispatch
+
+### Прийняти
+PATCH  http://localhost:3000/supply-order/13/receive
+
+### Скасувати
+PATCH  http://localhost:3000/supply-order/18/cancel
+
+### Видалити
+DELETE http://localhost:3000/supply-order/10
+
+### Отримати список
+GET http://localhost:3000/supply-order?dsupply_order_id=8
 
 ### Помилка вставки
 POST http://localhost:3000/supply-order
@@ -21,12 +37,3 @@ Content-Type: application/json
   "product_id": 1,
   "quantity": 10
 }
-
-### 3. Видалити
-DELETE http://localhost:3000/supply-order/6
-
-### 4.Змінити 
-PATCH  http://localhost:3000/supply-order/8/receive
-
-### 5. Отримання
-GET http://localhost:3000/supply-order?dsupply_order_id=8
