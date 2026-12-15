@@ -3,8 +3,9 @@ import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import { prisma } from './prisma.js';
 
-import { getProducts } from './routes/products.routs.js';
-import { supplyRoutes } from './routes/supply.routs.js';
+import { productRoutes } from './routes/products.routes.js';
+import { supplyRoutes } from './routes/supply.routes.js';
+import { usersRoutes } from './routes/users.routes.js'
 
 const PORT = Number(process.env.PORT) || 3000
 
@@ -13,8 +14,9 @@ await fastify.register(cors, {
     origin: true,
 });
 
-await fastify.register(getProducts);
+await fastify.register(productRoutes);
 await fastify.register(supplyRoutes);
+await fastify.register(usersRoutes);
 
 fastify.get('/health', async () => {
     await prisma.$queryRaw`SELECT 1`;

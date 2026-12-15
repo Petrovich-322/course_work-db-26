@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { Prisma, supply_status, } from '../../generated/prisma/client.js';
 import { AppError } from '../errors/error.js';
+import { validateInt, checkInt } from '../parser.js';
 
 interface CreateSupplyOrderBody {
     supplier_id: number | null;
@@ -13,11 +14,12 @@ interface CreateSupplyOrderBody {
 }
 
 interface GetSupplyOrderQuery {
-    supply_order_id?: number
+    supply_order_id?: string;
     status?: supply_status;
-    location_id?: number;
-    user_id?: number;
-    limit?: number;
+    source_location_id: string;
+    location_id?: string;
+    user_id?: string;
+    limit?: string;
     sort?: 'asc' | 'desc';
 }
 
@@ -32,18 +34,16 @@ export async function supplyRoutes(fastify: FastifyInstance) {
    
 
     fastify.post<{ Body: CreateSupplyOrderBody }>('/supply-order', async (request, reply) => {
-        const { 
-            supplier_id, source_location_id, location_id, user_id, product_id, quantity  
+        const {
+            supplier_id, source_location_id, quantity
         } = request.body;
-
-        if (
-            !Number.isInteger(location_id) ||
-            !Number.isInteger(user_id) ||
-            !Number.isInteger(product_id) ||
-            !Number.isInteger(quantity) ||
-            quantity <= 0
-        ) {
-            throw new AppError(400, 'Invalid input data', 'ValidationError');
+        
+        const location_id = validateInt(request.body.location_id, 'location_id');
+        const user_id = validateInt(request.body.user_id, 'user_id');
+        const product_id = validateInt(request.body.product_id, 'product_id');
+        
+        if(quantity <= 0) {
+            throw new AppError(400, 'Quantity must be positive', 'ValidationError');
         }
 
         const isSupplier = (supplier_id && Number.isInteger(supplier_id) && supplier_id >= 0);
@@ -193,26 +193,31 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
     fastify.get<{ Querystring: GetSupplyOrderQuery }>('/supply-order', async (request, reply) => {
         const { 
-            supply_order_id, status, location_id, user_id, limit, sort
+            supply_order_id, source_location_id, status, location_id, user_id, limit, sort
         } = request.query;
 
-        const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
+        const limitNum = Math.min(100, Math.max(1, checkInt(limit) || 20));
 
         const where: Prisma.supply_orderWhereInput = {};
 
-        if(supply_order_id)
+        if(checkInt(supply_order_id))
         {
             where.supply_order_id = Number(supply_order_id);
         }
 
-        if(location_id)
+        if(checkInt(location_id))
         {
             where.location_id = Number(location_id);
         }
 
-        if(user_id)
+        if(checkInt(user_id))
         {
             where.user_id = Number(user_id);
+        }
+
+        if(checkInt(source_location_id))
+        {
+            where.source_location_id = Number(source_location_id);
         }
 
         if(status)
@@ -225,6 +230,9 @@ export async function supplyRoutes(fastify: FastifyInstance) {
                 where,
                 include: {
                     location: {
+                        include: { city: true }
+                    },
+                    source_location: {
                         include: { city: true }
                     },
                     users: {
@@ -256,9 +264,9 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
 
     fastify.patch<{ Params: SupplyOrderParams }>('/supply-order/:id/receive', async (request, reply) => {
-        const supplyOrderId = Number(request.params.id);
+        const supplyOrderId = checkInt(request.params.id);
 
-        if(!supplyOrderId || supplyOrderId <= 0)
+        if(!supplyOrderId)
         {
             throw new AppError(400, 'invalid supply order id', 'ValidationError');
         }
@@ -319,7 +327,7 @@ export async function supplyRoutes(fastify: FastifyInstance) {
    
 
     fastify.patch<{ Params: SupplyOrderParams }>('/supply-order/:id/dispatch', async (request, reply) => {
-        const supplyOrderId = Number(request.params.id);
+        const supplyOrderId = checkInt(request.params.id);
 
         if(!supplyOrderId || supplyOrderId <= 0)
         {
@@ -404,7 +412,7 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
 
     fastify.patch<{ Params: SupplyOrderParams }>('/supply-order/:id/cancel', async (request, reply) => {
-        const supplyOrderId = Number(request.params.id);
+        const supplyOrderId = checkInt(request.params.id);
 
         if(!supplyOrderId || supplyOrderId <= 0)
         {
@@ -477,7 +485,7 @@ export async function supplyRoutes(fastify: FastifyInstance) {
 
 
     fastify.delete<{ Params: SupplyOrderParams }>('/supply-order/:id', async (request, reply) => {
-        const supplyOrderId = Number(request.params.id);
+        const supplyOrderId = checkInt(request.params.id);
 
         if(!supplyOrderId || supplyOrderId <= 0)
         {

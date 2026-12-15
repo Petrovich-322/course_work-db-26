@@ -32,8 +32,83 @@ Content-Type: application/json
 
 {
   "supplier_id": 1,
-  "location_id": 3,
+  "location_id": 2,
   "user_id": 1,
   "product_id": 1,
-  "quantity": 10
+  "quantity": 5
+}
+
+-----------------------------------------------------------------------------------------
+
+### Успішне створення продукту з кількома інсертами(new category + new brand)
+POST http://localhost:3000/products
+Content-Type: application/json
+
+{
+  "name": "Конструктор Робо-Краб",
+  "barcode": "4820000009011",
+  "sku": "TOY-ROBO-901",
+  "description": "Програмований робот на сонячній батареї",
+  "min_age": 8,
+  "new_category_name": "STEM-конструктори",
+  "new_brand_name": "RoboCraft",
+  "supplier_ids": [1, 2]
+}
+
+### Успішне створення продукту з існуючими(сategory + brand)
+POST http://localhost:3000/products
+Content-Type: application/json
+
+{
+  "name": "Набір шестерень для Робо-Краба",
+  "barcode": "4820000009028",
+  "sku": "TOY-ROBO-902",
+  "description": "Елементи для посилення Робо-Краба",
+  "min_age": 8,
+  "category_id": 4,
+  "brand_id": 5
+}
+
+### Неуспішне створення, відкочування інсертів
+POST http://localhost:3000/products
+Content-Type: application/json
+
+{
+  "name": "Конструктор Робо-Кріб",
+  "barcode": "48200000",
+  "sku": "TOY-ROBO",
+  "description": "Програмований робот на сонячній батареї",
+  "min_age": 8,
+  "new_category_name": "STEM-конструкт32131ори",
+  "new_brand_name": "RoboC32131raft",
+  "supplier_ids": [322]
+}
+
+### Неуспішне створення, відкочування інсертів
+POST http://localhost:3000/products
+Content-Type: application/json
+
+{
+  "name": "Тест конфлікту",
+  "barcode": "4820000009035",
+  "sku": "TOY-CONF-903",
+  "category_id": 1,
+  "description": "Елементи для посилення Робо-Краба",
+  "new_category_name": "Дубль категорії",
+  "brand_id": 1,
+  "min_age": 8
+}
+
+### Неуспішне створення, відкочування інсертів
+POST http://localhost:3000/products
+Content-Type: application/json
+
+{
+  "name": "Інший товар зі старим SKU",
+  "barcode": "4820000009042",
+  "sku": "TOY-ROBO-901",
+  "category_id": 1,
+  "brand_id": 1,
+  "min_age": 8,
+  "description": "Елементи для посилення Робо-Краба"
 }
