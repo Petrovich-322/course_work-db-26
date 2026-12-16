@@ -112,3 +112,6 @@ Content-Type: application/json
   "min_age": 8,
   "description": "Елементи для посилення Робо-Краба"
 }
+
+### тест складного запиту
+GET http://localhost:3000/analytics/suppliers-performance?

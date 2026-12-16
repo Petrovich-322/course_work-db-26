@@ -1,4 +1,4 @@
-import { AppError } from '../errors/error.js';
+import { AppError } from './errors/error.js';
 
 export function validateInt(value: unknown, fieldName: string): number {
     const num = Number(value);
