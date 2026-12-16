@@ -113,5 +113,31 @@ Content-Type: application/json
   "description": "Елементи для посилення Робо-Краба"
 }
 
-### тест складного запиту
+### Тест складного запиту
 GET http://localhost:3000/analytics/suppliers-performance?
+
+### Продажа товару
+POST http://localhost:3000/stock/sell
+Content-Type: application/json
+
+{
+  "location_id": 2,
+  "user_id": 1,
+  "productsList": [
+    { "product_id": 1, "quantity": 2 },
+    { "product_id": 3, "quantity": 1 },
+    { "product_id": 1, "quantity": 1 }
+  ]
+}
+
+### Помилка продажу товару
+POST http://localhost:3000/stock/sell
+Content-Type: application/json
+
+{
+  "location_id": 2,
+  "user_id": 1,
+  "productsList": [
+    { "product_id": 1, "quantity": 1 }
+  ]
+}
