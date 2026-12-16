@@ -98,8 +98,8 @@ export async function usersRoutes(fastify: FastifyInstance) {
 
 
     
-    fastify.delete<{ Params: usersParams }>('/products', async (request, reply) => {
-        const userId = validateInt(request.params, 'userId');
+    fastify.delete<{ Params: usersParams }>('/users/:userId', async (request, reply) => {
+        const userId = validateInt(request.params.userId, 'userId');
 
         const deletedUser = await prisma.$transaction(async (tx) =>{
             const existingUser = await prisma.users.findUnique({
