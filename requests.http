@@ -1,4 +1,4 @@
-### Вставка
+### Створити замовлення з заданими параметрами
 POST http://localhost:3000/supply-order
 Content-Type: application/json
 
@@ -11,19 +11,19 @@ Content-Type: application/json
   "quantity": 25
 }
 
-### Відправити
+### Відправити замовлення по id
 PATCH  http://localhost:3000/supply-order/18/dispatch
 
-### Прийняти
+### Прийняти замовлення по id
 PATCH  http://localhost:3000/supply-order/13/receive
 
-### Скасувати
+### Скасувати замовлення по id
 PATCH  http://localhost:3000/supply-order/18/cancel
 
-### Видалити
+### Видалити замовлення по id
 DELETE http://localhost:3000/supply-order/10
 
-### Отримати список
+### Отримати список замовлень з заданими параметрами
 GET http://localhost:3000/supply-order?dsupply_order_id=8
 
 ### Помилка вставки
@@ -35,7 +35,7 @@ Content-Type: application/json
   "location_id": 2,
   "user_id": 1,
   "product_id": 1,
-  "quantity": 5
+  "quantity": -3
 }
 
 -----------------------------------------------------------------------------------------
@@ -113,8 +113,12 @@ Content-Type: application/json
   "description": "Елементи для посилення Робо-Краба"
 }
 
+
+
 ### Тест складного запиту
 GET http://localhost:3000/analytics/suppliers-performance?
+
+
 
 ### Продажа товару
 POST http://localhost:3000/stock/sell
@@ -135,7 +139,7 @@ POST http://localhost:3000/stock/sell
 Content-Type: application/json
 
 {
-  "location_id": 2,
+  "location_id": 1,
   "user_id": 1,
   "productsList": [
     { "product_id": 1, "quantity": 1 }

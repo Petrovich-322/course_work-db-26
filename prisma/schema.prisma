@@ -91,6 +91,8 @@ model supply_order {
   product            product       @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
   supplier           supplier?     @relation(fields: [supplier_id], references: [supplier_id], onDelete: NoAction, onUpdate: NoAction)
   users              users         @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([supplier_id])
+  @@index([status])
 }
 
 model users {
