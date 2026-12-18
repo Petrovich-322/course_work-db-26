@@ -1,8 +1,9 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { Prisma, user_role, user_state } from '../../generated/prisma/client.js';
-import { checkInt, validateInt } from '../parser.js';
+import { checkInt, validateInt, validateString } from '../parser.js';
 import { AppError } from '../errors/error.js';
+import * as argon2 from 'argon2';
 
 interface usersQuery {
     state?: user_state;
@@ -17,6 +18,16 @@ interface usersQuery {
 
 interface usersParams {
     userId: string;
+}
+
+interface UsersBody {
+    email?: string;
+    name: string;
+    phone?: string;
+    password: string;
+    role: user_role;
+    state: user_state;
+    location_id: number;
 }
 
 export async function usersRoutes(fastify: FastifyInstance) {
@@ -93,8 +104,71 @@ export async function usersRoutes(fastify: FastifyInstance) {
     });
 
 
-    ///----------------------------------------SOFT DELETE---------------------------------------------
 
+    ///----------------------------------------POST---------------------------------------------
+
+
+
+    fastify.post<{Body: UsersBody}>('/users', async (request, reply) => {
+        const { name, email, phone, password, role, state } = request.body;
+        
+        validateString(name, 'name');
+        validateString(password, 'password');
+        validateString(role, 'role');
+        validateString(state, 'state');
+        
+        const location_id = validateInt(request.body.location_id, 'location_id');
+        
+        if(!phone && !email)
+        {
+            throw new AppError(400, 'phone or email must be present', 'ValidationError');
+        }
+
+        const roles: user_role[] = ['admin', 'cashier', 'store_manager', 'warehouse_worker'];
+        const states: user_state[] = ['dismissed', 'not_working', 'working'];
+
+        if(!roles.includes(role))
+        {
+            throw new AppError(400, `role ${role} not used`, 'ValidationError');
+        }
+        if(!states.includes(state))
+        {
+            throw new AppError(400, `state ${state} not used`, 'ValidationError');
+        }
+
+        const pass_hash = await argon2.hash(password);
+
+        const createdUser = await prisma.$transaction(async (tx) => {
+            const existingLocation = await tx.location.findUnique({
+                where: { location_id }
+            });
+            
+            if(!existingLocation){
+                throw new AppError(404, `Location ${location_id} not found`, 'NotFoundError');
+            }
+
+            const user = await tx.users.create({
+                data: {
+                    location_id, name, state, role, pass_hash, email, phone
+                }, 
+                select: { 
+                    user_id: true,
+                    location_id: true, 
+                    name: true, 
+                    state: true, 
+                    role: true, 
+                    email: true, 
+                    phone: true 
+                }
+            });
+
+            return user;
+        });
+        return reply.status(201).send(createdUser);
+    });
+
+
+    ///----------------------------------------SOFT DELETE---------------------------------------------
 
 
     

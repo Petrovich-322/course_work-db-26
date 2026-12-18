@@ -16,6 +16,12 @@ interface SellStockBody {
     productsList: SellItem[];
 };
 
+interface StockQuery {
+    product_id?: string;
+    location_id?: string;
+    limit?: string;
+}
+
 export async function stockRoutes(fastify: FastifyInstance) {
 
 
@@ -137,5 +143,39 @@ export async function stockRoutes(fastify: FastifyInstance) {
         });
 
         return result;
+    });
+
+
+
+    ///------------------------------------GET-------------------------------------------------
+
+
+    fastify.get<{Querystring: StockQuery}>('/stock', async (request, reply) => {
+        const { location_id, product_id, limit } = request.query;
+
+        const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
+
+        const where: Prisma.stockWhereInput = {};
+
+        if(checkInt(location_id)) {
+            where.location_id = Number(location_id);
+        }
+
+        if(checkInt(product_id)) {
+            where.product_id = Number(product_id);
+        }
+
+        const [stock, total] = await Promise.all([
+            prisma.stock.findMany({
+                where,
+                take: limitNum,
+            }),
+            prisma.stock.count({ where })
+        ]);
+
+        return { 
+            data: stock, 
+            meta: { total, limit: limitNum } 
+        };        
     });
 }

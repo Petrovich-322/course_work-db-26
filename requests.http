@@ -24,7 +24,7 @@ PATCH  http://localhost:3000/supply-order/18/cancel
 DELETE http://localhost:3000/supply-order/10
 
 ### Отримати список замовлень з заданими параметрами
-GET http://localhost:3000/supply-order?dsupply_order_id=8
+GET http://localhost:3000/supply-order?supply_order_id=8
 
 ### Помилка вставки
 POST http://localhost:3000/supply-order

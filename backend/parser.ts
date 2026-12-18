@@ -16,16 +16,16 @@ export function checkInt(value: unknown): number | null {
     return num;
 }
 
-export function checkString(value: string): string | null {
+export function checkString(value: unknown): string | null {
     if (typeof value !== 'string' || value.trim().length <= 0) {
         return null;
     }
-    return value;
+    return value.trim();
 }
 
-export function validateString(value: string, fieldName: string): string | null {
+export function validateString(value: unknown, fieldName: string): string {
     if (typeof value !== 'string' || value.trim().length <= 0) {
         throw new AppError(400, `Invalid ${fieldName}: must be not null string`, 'ValidationError');
     }
-    return value;
+    return value.trim();
 }

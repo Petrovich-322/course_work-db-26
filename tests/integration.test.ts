@@ -1,9 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as argon2 from 'argon2';
+import Fastify from 'fastify';
 import { buildApp } from '../backend/app.js';
+import { locationRoutes } from '../backend/routes/location.routes.js';
 import { prisma } from '../backend/prisma.js';
+import { suppliersRoutes } from '../backend/routes/suppliers.routes.js';
 import { resetDatabase } from './reset.db.js';
 
 const app = buildApp();
+const addedRoutesApp = Fastify({ logger: false });
+addedRoutesApp.register(locationRoutes);
+addedRoutesApp.register(suppliersRoutes);
 
 async function makeFixture() {
     const city = await prisma.city.create({ data: { name: 'Тестове місто' } });
@@ -34,11 +41,15 @@ async function makeFixture() {
 }
 
 describe('інтеграційні тести API та PostgreSQL', () => {
-    beforeAll(async () => { await app.ready(); });
+    beforeAll(async () => {
+        await app.ready();
+        await addedRoutesApp.ready();
+    });
     beforeEach(async () => { await resetDatabase(); });
     afterEach(async () => { await resetDatabase(); });
     afterAll(async () => {
         await app.close();
+        await addedRoutesApp.close();
         await prisma.$disconnect();
     });
 
@@ -84,6 +95,27 @@ describe('інтеграційні тести API та PostgreSQL', () => {
         expect(response.json().items[0].sold_quantity).toBe(5);
         expect(response.json().items[0].remaining_quantity).toBe(5);
         expect((await prisma.stock.findUnique({ where: { location_id_product_id: { location_id: store.location_id, product_id: product.product_id } } }))?.quantity).toBe(5);
+    });
+
+    it('читає залишки та фільтрує їх за магазином і товаром', async () => {
+        const { store, warehouse, product } = await makeFixture();
+        const second = await prisma.product.create({ data: {
+            name: 'Другий товар', sku: 'SECOND', barcode: 'SECOND-B', description: 'Опис',
+        } });
+        await prisma.stock.createMany({ data: [
+            { location_id: store.location_id, product_id: product.product_id, quantity: 8 },
+            { location_id: warehouse.location_id, product_id: product.product_id, quantity: 15 },
+            { location_id: store.location_id, product_id: second.product_id, quantity: 3 },
+        ] });
+
+        const response = await app.inject({
+            method: 'GET', url: `/stock?location_id=${store.location_id}&product_id=${product.product_id}`,
+        });
+        expect(response.statusCode).toBe(200);
+        expect(response.json().meta.total).toBe(1);
+        expect(response.json().data[0]).toMatchObject({
+            location_id: store.location_id, product_id: product.product_id, quantity: 8,
+        });
     });
 
     it('відкочує всі списання, якщо одна позиція продажу має недостатній запас', async () => {
@@ -150,6 +182,68 @@ describe('інтеграційні тести API та PostgreSQL', () => {
         const updated = await prisma.users.findUnique({ where: { user_id: user.user_id } });
         expect(updated?.state).toBe('dismissed');
         expect(updated?.location_id).toBeNull();
+    });
+
+    it('створює користувача, зберігає хеш пароля і не повертає його клієнту', async () => {
+        const { store } = await makeFixture();
+        const password = 'Secret-pass-123';
+        const response = await app.inject({
+            method: 'POST', url: '/users',
+            payload: {
+                name: 'Новий користувач', email: 'new.user@example.test',
+                password, role: 'cashier', state: 'working', location_id: store.location_id,
+            },
+        });
+
+        expect(response.statusCode).toBe(201);
+        const responseUser = response.json();
+        expect(responseUser).toMatchObject({
+            name: 'Новий користувач', email: 'new.user@example.test',
+            role: 'cashier', state: 'working', location_id: store.location_id,
+        });
+        expect(responseUser).not.toHaveProperty('password');
+        expect(responseUser).not.toHaveProperty('pass_hash');
+
+        const storedUser = await prisma.users.findUnique({ where: { user_id: responseUser.user_id } });
+        expect(storedUser).not.toBeNull();
+        expect(storedUser?.pass_hash).not.toBe(password);
+        expect(await argon2.verify(storedUser!.pass_hash, password)).toBe(true);
+    });
+
+    it('створює локацію в новому місті та зберігає зв’язок із містом', async () => {
+        const response = await addedRoutesApp.inject({
+            method: 'POST', url: '/locations',
+            payload: {
+                new_cty_name: 'Нове тестове місто', name: 'Новий тестовий магазин',
+                type: 'store', status: 'working', street_address: 'вул. Тестова, 10',
+            },
+        });
+
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toMatchObject({
+            name: 'Новий тестовий магазин', type: 'store', status: 'working',
+            street_address: 'вул. Тестова, 10', city: { name: 'Нове тестове місто' },
+        });
+        expect(await prisma.city.count()).toBe(1);
+        expect(await prisma.location.count()).toBe(1);
+    });
+
+    it('створює постачальника та зберігає очищені контактні дані', async () => {
+        const response = await addedRoutesApp.inject({
+            method: 'POST', url: '/suppliers',
+            payload: {
+                name: '  Новий постачальник  ', phone: '  +380501234567  ',
+                email: '  supplier@example.test  ', description: '  Тестовий опис  ',
+            },
+        });
+
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toMatchObject({
+            name: 'Новий постачальник', phone: '+380501234567',
+            email: 'supplier@example.test', description: 'Тестовий опис',
+        });
+        expect(await prisma.supplier.count()).toBe(1);
+        expect(await prisma.supplier.findFirst({ where: { email: 'supplier@example.test' } })).not.toBeNull();
     });
 
     it('повертає правильні агрегати аналітики за доставленими замовленнями', async () => {
