@@ -1,16 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as argon2 from 'argon2';
-import Fastify from 'fastify';
 import { buildApp } from '../backend/app.js';
-import { locationRoutes } from '../backend/routes/location.routes.js';
 import { prisma } from '../backend/prisma.js';
-import { suppliersRoutes } from '../backend/routes/suppliers.routes.js';
 import { resetDatabase } from './reset.db.js';
 
 const app = buildApp();
-const addedRoutesApp = Fastify({ logger: false });
-addedRoutesApp.register(locationRoutes);
-addedRoutesApp.register(suppliersRoutes);
 
 async function makeFixture() {
     const city = await prisma.city.create({ data: { name: 'Тестове місто' } });
@@ -43,13 +37,11 @@ async function makeFixture() {
 describe('інтеграційні тести API та PostgreSQL', () => {
     beforeAll(async () => {
         await app.ready();
-        await addedRoutesApp.ready();
     });
     beforeEach(async () => { await resetDatabase(); });
     afterEach(async () => { await resetDatabase(); });
     afterAll(async () => {
         await app.close();
-        await addedRoutesApp.close();
         await prisma.$disconnect();
     });
 
@@ -211,7 +203,7 @@ describe('інтеграційні тести API та PostgreSQL', () => {
     });
 
     it('створює локацію в новому місті та зберігає зв’язок із містом', async () => {
-        const response = await addedRoutesApp.inject({
+        const response = await app.inject({
             method: 'POST', url: '/locations',
             payload: {
                 new_cty_name: 'Нове тестове місто', name: 'Новий тестовий магазин',
@@ -229,7 +221,7 @@ describe('інтеграційні тести API та PostgreSQL', () => {
     });
 
     it('створює постачальника та зберігає очищені контактні дані', async () => {
-        const response = await addedRoutesApp.inject({
+        const response = await app.inject({
             method: 'POST', url: '/suppliers',
             payload: {
                 name: '  Новий постачальник  ', phone: '  +380501234567  ',
